@@ -24,6 +24,8 @@ const APPROVAL_PATTERNS: RegExp[] = [
 ];
 
 // Clean ANSI escape sequences for regex parsing
+// ANSI escape sequences are control characters by definition; parsing them is their whole point
+// eslint-disable-next-line no-control-regex
 const ANSI_REGEX = /[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g;
 
 export function stripAnsi(str: string): string {

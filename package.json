@@ -4,15 +4,24 @@
   "private": true,
   "description": "Lightweight monitoring daemon and real-time dashboard companion for AI coding agents",
   "packageManager": "pnpm@10.30.0",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "dev": "pnpm --filter @agentstat/daemon run dev",
     "start": "pnpm --filter @agentstat/daemon run dev start",
     "dev:daemon": "pnpm --filter @agentstat/daemon run dev",
     "dev:web": "pnpm --filter @agentstat/web run dev"
   },
   "devDependencies": {
-    "typescript": "^5.8.0"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.14.0",
+    "globals": "^17.14.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.72.1"
   }
 }

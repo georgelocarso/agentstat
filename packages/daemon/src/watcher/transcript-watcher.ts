@@ -64,7 +64,7 @@ export class TranscriptWatcher {
           this.processTranscript(sessionId, transcriptPath);
         }
       }
-    } catch (err) {
+    } catch {
       // Ignore transient access errors
     }
   }
@@ -149,11 +149,13 @@ export class TranscriptWatcher {
   /**
    * Translates transcript entry into an AgentEvent
    */
-  private parseTranscriptEntry(sessionId: string, entry: any): Partial<AgentEvent> | null {
-    const timestamp = entry.created_at || new Date().toISOString();
+  private parseTranscriptEntry(sessionId: string, rawEntry: unknown): Partial<AgentEvent> | null {
+    const entry = rawEntry && typeof rawEntry === 'object' ? (rawEntry as Record<string, unknown>) : null;
+    if (!entry) return null;
+
+    const timestamp = (typeof entry.created_at === 'string' && entry.created_at) || new Date().toISOString();
     const type = entry.type;
     const source = entry.source;
-    const status = entry.status;
 
     let state: SessionState = 'working';
     let promptSnippet: string | undefined;
@@ -175,7 +177,7 @@ export class TranscriptWatcher {
     if (entry.tool_calls && Array.isArray(entry.tool_calls)) {
       for (const call of entry.tool_calls) {
         if (call.args && call.args.Cwd) {
-          let cwdStr = String(call.args.Cwd).replace(/^"(.*)"$/, '$1');
+          const cwdStr = String(call.args.Cwd).replace(/^"(.*)"$/, '$1');
           displayPath = sanitizePath(cwdStr);
           project = path.basename(cwdStr.replace(/\\/g, '/')) || 'agy-session';
         }
@@ -192,7 +194,8 @@ export class TranscriptWatcher {
     // Check user request (agent starts working on user input)
     if (source === 'USER_EXPLICIT' && type === 'USER_INPUT') {
       state = 'working';
-      const cleanContent = (entry.content || '')
+      const rawContent = typeof entry.content === 'string' ? entry.content : '';
+      const cleanContent = rawContent
         .replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, '')
         .replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/gi, '')
         .replace(/<[^>]+>/g, '')

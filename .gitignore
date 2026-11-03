@@ -8,4 +8,11 @@ build/
 coverage/
 .DS_Store
 Thumbs.db
-.freebuff/project-id
+.freebuff/
+
+# Runtime artifacts
+*.log
+*.pid
+
+# E2E screenshots (kept ones live under docs/findings/)
+e2e-*.png

@@ -74,26 +74,32 @@ export function extractCursorWorkspace(text: string): string | undefined {
   return value ? value.replace(/^["']|["']$/g, '') : undefined;
 }
 
-function findTextContent(blocks: any[]): string | undefined {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+}
+
+function findTextContent(blocks: unknown[]): string | undefined {
   for (const block of blocks) {
-    if (block && block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
-      return block.text;
+    const record = asRecord(block);
+    if (record?.type === 'text' && typeof record.text === 'string' && record.text.trim()) {
+      return record.text;
     }
   }
   return undefined;
 }
 
-function findToolUses(blocks: any[]): string[] {
+function findToolUses(blocks: unknown[]): string[] {
   const names: string[] = [];
   for (const block of blocks) {
-    if (block && block.type === 'tool_use' && typeof block.name === 'string') {
-      names.push(block.name);
+    const record = asRecord(block);
+    if (record?.type === 'tool_use' && typeof record.name === 'string') {
+      names.push(record.name);
     }
   }
   return names;
 }
 
-function toContentBlocks(content: unknown): any[] {
+function toContentBlocks(content: unknown): unknown[] {
   if (Array.isArray(content)) return content;
   if (typeof content === 'string') return [{ type: 'text', text: content }];
   return [];
@@ -103,10 +109,11 @@ function toContentBlocks(content: unknown): any[] {
  * Parses a single agent-transcript record into a partial AgentEvent.
  * Returns null for unknown shapes so callers can keep the previous state.
  */
-export function parseCursorTranscriptRecord(record: any, context: CursorParseContext): Partial<AgentEvent> | null {
-  if (!record || typeof record !== 'object') return null;
+export function parseCursorTranscriptRecord(rawRecord: unknown, context: CursorParseContext): Partial<AgentEvent> | null {
+  const record = asRecord(rawRecord);
+  if (!record) return null;
 
-  let state: SessionState = context.state || 'working';
+  let state: SessionState | undefined;
   let promptSnippet: string | undefined;
   let outputSnippet: string | undefined;
   let displayPath = context.displayPath || '~';
@@ -131,7 +138,7 @@ export function parseCursorTranscriptRecord(record: any, context: CursorParseCon
   const role = typeof record.role === 'string' ? record.role : undefined;
   if (role !== 'user' && role !== 'assistant') return null;
 
-  const blocks = toContentBlocks(record.message?.content);
+  const blocks = toContentBlocks(asRecord(record.message)?.content);
   const text = findTextContent(blocks);
 
   if (text) {

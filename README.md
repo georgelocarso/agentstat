@@ -14,6 +14,11 @@ A lightweight local daemon and real-time dashboard companion for tracking AI cod
 - **Privacy & Security**: Automatically sanitizes system paths (`~/...`) and scrubs secret API tokens (`sk-*`, `AIza*`, Bearer tokens).
 - **LAN / Mobile Support**: Access your dashboard securely from a phone or tablet with ephemeral token authentication.
 
+> **Security note (LAN mode):** the token travels as a `?token=` query parameter and is stored in the
+> browser's `localStorage`. Local mode binds `127.0.0.1` and requires no token; LAN mode requires the
+> token on every request. This is intended as a convenience monitor for trusted personal networks —
+> put it behind a reverse proxy with TLS if you need more.
+
 ---
 
 ## Supported agents

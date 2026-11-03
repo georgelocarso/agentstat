@@ -3,7 +3,10 @@
  */
 export function playApprovalChime(): void {
   try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const webkitAudioContext = (
+      window as Window & typeof globalThis & { webkitAudioContext?: typeof window.AudioContext }
+    ).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || webkitAudioContext;
     if (!AudioContextClass) return;
 
     const ctx = new AudioContextClass();

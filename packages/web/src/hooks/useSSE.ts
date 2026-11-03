@@ -51,7 +51,7 @@ export function useSSE({ token, onApprovalRequired, onAutoUnarchive }: UseSSEOpt
     }
 
     let es: EventSource | null = null;
-    let retryTimeout: any = null;
+    let retryTimeout: ReturnType<typeof setTimeout> | null = null;
 
     function connect() {
       es = new EventSource(url);

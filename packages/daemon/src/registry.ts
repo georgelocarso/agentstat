@@ -1,4 +1,4 @@
-import type { AgentEvent, SessionSnapshot, SessionState } from '@agentstat/shared';
+import type { AgentEvent, SessionSnapshot } from '@agentstat/shared';
 import { EventEmitter } from 'node:events';
 
 export class SessionRegistry extends EventEmitter {

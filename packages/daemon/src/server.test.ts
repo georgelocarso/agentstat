@@ -8,7 +8,7 @@ import type { AgentEvent } from '@agentstat/shared';
 describe('Collector Server API', () => {
   let registry: SessionRegistry;
   let auth: TokenAuth;
-  let app: any;
+  let app: ReturnType<typeof createServer>;
 
   beforeEach(() => {
     registry = new SessionRegistry(1000, 2000);

@@ -80,7 +80,7 @@ program
       console.log(`\x1b[90mPress Ctrl+C to terminate the daemon.\x1b[0m\n`);
     });
 
-    server.on('error', (err: any) => {
+    server.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'EADDRINUSE') {
         console.error(`\x1b[31mError: Port ${port} is already in use by another process or existing agentstat daemon.\x1b[0m`);
         console.error(`You can specify a different port: \x1b[33mpnpm --filter @agentstat/daemon run dev -- --port 4112\x1b[0m`);
@@ -124,19 +124,19 @@ program
         console.error(`Error querying daemon: HTTP ${res.status}`);
         process.exit(1);
       }
-      const data: any = await res.json();
+      const data = (await res.json()) as { sessions?: Array<Record<string, unknown>> };
       const sessions = data.sessions || [];
       if (sessions.length === 0) {
         console.log('No active sessions.');
         return;
       }
       console.table(
-        sessions.map((s: any) => ({
+        sessions.map((s: Record<string, unknown>) => ({
           ID: s.sessionId,
           State: s.state,
           Project: s.project,
           Branch: s.gitBranch || '-',
-          Started: new Date(s.startedAt).toLocaleTimeString(),
+          Started: new Date(String(s.startedAt)).toLocaleTimeString(),
           Prompt: s.promptSnippet || '-',
         }))
       );

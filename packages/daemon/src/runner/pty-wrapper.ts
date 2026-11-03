@@ -35,7 +35,7 @@ export class PtyWrapper {
     // Notify daemon that session started
     await this.emitEvent('working');
 
-    let ptyProcess: any = null;
+    let ptyProcess: import('node-pty').IPty | null = null;
 
     try {
       // Dynamic import node-pty
@@ -54,7 +54,7 @@ export class PtyWrapper {
         cwd: this.cwd,
         env: process.env as Record<string, string>,
       });
-    } catch (err) {
+    } catch {
       // Fallback to standard child_process if native pty binding isn't available
       return this.startFallback(command, args);
     }
@@ -74,11 +74,16 @@ export class PtyWrapper {
 
     // Forward stdin to PTY
     process.stdin.on('data', (chunk) => {
-      ptyProcess.write(chunk.toString());
+      ptyProcess?.write(chunk.toString());
     });
 
     return new Promise<number>((resolve) => {
-      ptyProcess.onData((data: string) => {
+      const ptySession = ptyProcess;
+      if (!ptySession) {
+        resolve(-1);
+        return;
+      }
+      ptySession.onData((data: string) => {
         // Direct transparent passthrough to user's terminal
         process.stdout.write(data);
 
@@ -92,7 +97,7 @@ export class PtyWrapper {
         }
       });
 
-      ptyProcess.onExit(async ({ exitCode }: { exitCode: number }) => {
+      ptySession.onExit(async ({ exitCode }: { exitCode: number }) => {
         if (process.stdin.isTTY && process.stdin.setRawMode) {
           process.stdin.setRawMode(false);
         }

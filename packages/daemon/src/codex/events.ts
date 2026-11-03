@@ -9,17 +9,30 @@ export interface CodexParseContext {
   state?: SessionState;
 }
 
-export function parseCodexRecord(record: any, context: CodexParseContext): Partial<AgentEvent> | null {
-  const payload = record?.payload ?? record;
-  const type = payload?.type ?? record?.type;
-  const timestamp = record?.timestamp || payload?.timestamp || new Date().toISOString();
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+}
+
+/**
+ * Parses a single Codex rollout/JSONL record into a partial AgentEvent.
+ * Returns null for values that are not objects so callers can keep the previous state.
+ */
+export function parseCodexRecord(rawRecord: unknown, context: CodexParseContext): Partial<AgentEvent> | null {
+  const record = asRecord(rawRecord);
+  if (!record) return null;
+  const payload = asRecord(record.payload) ?? record;
+  const type = payload.type ?? record.type;
+  const timestamp =
+    (typeof record.timestamp === 'string' && record.timestamp) ||
+    (typeof payload.timestamp === 'string' && payload.timestamp) ||
+    new Date().toISOString();
   let state: SessionState = context.state || 'working';
   let promptSnippet: string | undefined;
   let outputSnippet: string | undefined;
   let displayPath = context.displayPath || '~';
   let project = context.project || 'codex-session';
 
-  const cwd = payload?.cwd || payload?.working_directory || payload?.workdir || payload?.session?.cwd;
+  const cwd = payload?.cwd || payload?.working_directory || payload?.workdir || asRecord(payload.session)?.cwd;
   if (typeof cwd === 'string') {
     displayPath = sanitizePath(cwd);
     project = path.basename(cwd.replace(/\\/g, '/')) || project;
@@ -29,9 +42,9 @@ export function parseCodexRecord(record: any, context: CodexParseContext): Parti
     project = path.basename(record.cwd.replace(/\\/g, '/')) || project;
   }
 
-  const text = typeof payload?.text === 'string' ? payload.text :
-    typeof payload?.content === 'string' ? payload.content :
-    typeof payload?.message === 'string' ? payload.message : undefined;
+  const text = typeof payload.text === 'string' ? payload.text :
+    typeof payload.content === 'string' ? payload.content :
+    typeof payload.message === 'string' ? payload.message : undefined;
   if (type === 'user_message' || type === 'user_prompt' || type === 'turn.started') {
     if (text) promptSnippet = scrubSecrets(text.replace(/<[^>]+>/g, '').trim().slice(0, 180));
     state = 'working';
