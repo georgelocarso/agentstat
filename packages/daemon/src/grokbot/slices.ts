@@ -16,6 +16,14 @@ import { scrubSecrets } from '@agentstat/shared';
 
 const BASE32_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
 
+/**
+ * How long a bot may be believed to be "working on" an unanswered prompt after its last
+ * observed activity. If no reply lands in the local replica within this window, the
+ * conversation is treated as answered elsewhere (or dead) and the bot degrades to idle
+ * instead of showing `Working` forever.
+ */
+export const UNANSWERED_WORK_WINDOW_MS = 10 * 60 * 1000;
+
 export interface GrokBotRosterRow {
   id: string;
   name: string;
@@ -64,30 +72,73 @@ export function decodeSliceKey(fileName: string): string | null {
   }
 }
 
-export function parseRoster(raw: unknown): GrokBotRosterRow[] {
-  const rows = (raw as any)?.value?.rows;
-  if (!Array.isArray(rows)) return [];
-  return rows
-    .filter((row: any) => row && typeof row.id === 'string' && typeof row.name === 'string')
-    .map((row: any) => ({
-      id: row.id,
-      name: row.name,
-      description: typeof row.description === 'string' ? row.description : undefined,
-      lastActivityAt: typeof row.lastActivityAt === 'number' ? row.lastActivityAt : undefined,
-      updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : undefined,
-      awaitingUserResponse: row.awaitingUserResponse,
-      lastEntry:
-        row.lastEntry && typeof row.lastEntry === 'object'
-          ? { kind: typeof row.lastEntry.kind === 'string' ? row.lastEntry.kind : undefined, text: typeof row.lastEntry.text === 'string' ? row.lastEntry.text : undefined }
-          : undefined,
-      isHiddenFromSidebar: Boolean(row.isHiddenFromSidebar),
-    }));
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
 
-export function parseTranscriptReplica(raw: unknown): GrokBotTranscriptEntry[] {
-  const entries = (raw as any)?.value?.entries;
-  if (!Array.isArray(entries)) return [];
-  return entries.filter((entry: any) => entry && typeof entry.kind === 'string') as GrokBotTranscriptEntry[];
+/**
+ * Parses the roster slice blob. Returns `null` when the blob does not have the expected
+ * top-level shape (a failed parse is distinct from a valid empty roster) and skips
+ * malformed rows so one bad row never blanks every bot.
+ */
+export function parseRoster(raw: unknown): GrokBotRosterRow[] | null {
+  const rows = asRecord(asRecord(raw)?.value)?.rows;
+  if (!Array.isArray(rows)) return null;
+
+  const parsed: GrokBotRosterRow[] = [];
+  for (const row of rows) {
+    const record = asRecord(row);
+    if (!record) continue;
+    if (typeof record.id !== 'string' || typeof record.name !== 'string') continue;
+    const lastEntry = asRecord(record.lastEntry);
+    parsed.push({
+      id: record.id,
+      name: record.name,
+      description: typeof record.description === 'string' ? record.description : undefined,
+      lastActivityAt: typeof record.lastActivityAt === 'number' ? record.lastActivityAt : undefined,
+      updatedAt: typeof record.updatedAt === 'number' ? record.updatedAt : undefined,
+      awaitingUserResponse: record.awaitingUserResponse,
+      lastEntry: lastEntry
+        ? {
+            kind: typeof lastEntry.kind === 'string' ? lastEntry.kind : undefined,
+            text: typeof lastEntry.text === 'string' ? lastEntry.text : undefined,
+          }
+        : undefined,
+      isHiddenFromSidebar: Boolean(record.isHiddenFromSidebar),
+    });
+  }
+  return parsed;
+}
+
+/**
+ * Parses a transcript replica blob. Returns `null` when the blob does not have the
+ * expected top-level shape; malformed entries are skipped individually.
+ */
+export function parseTranscriptReplica(raw: unknown): GrokBotTranscriptEntry[] | null {
+  const entries = asRecord(asRecord(raw)?.value)?.entries;
+  if (!Array.isArray(entries)) return null;
+
+  const parsed: GrokBotTranscriptEntry[] = [];
+  for (const entry of entries) {
+    const record = asRecord(entry);
+    if (!record || typeof record.kind !== 'string') continue;
+    const message = asRecord(record.message);
+    parsed.push({
+      kind: record.kind,
+      role: typeof record.role === 'string' ? record.role : undefined,
+      content: typeof record.content === 'string' ? record.content : undefined,
+      isStreaming: typeof record.isStreaming === 'boolean' ? record.isStreaming : undefined,
+      timestampMs: typeof record.timestampMs === 'number' ? record.timestampMs : undefined,
+      seq: typeof record.seq === 'number' ? record.seq : undefined,
+      message: message
+        ? {
+            type: typeof message.type === 'string' ? message.type : undefined,
+            content: typeof message.content === 'string' ? message.content : undefined,
+          }
+        : undefined,
+    });
+  }
+  return parsed;
 }
 
 function isProgressNoise(content: string): boolean {
@@ -125,8 +176,8 @@ function awaitingSnippet(awaiting: unknown): string | undefined {
       if (typeof value === 'string' && value.trim()) return value;
     }
     const nested = record.message;
-    if (nested && typeof nested === 'object' && typeof (nested as any).content === 'string') {
-      return (nested as any).content as string;
+    if (nested && typeof nested === 'object' && typeof (nested as Record<string, unknown>).content === 'string') {
+      return (nested as Record<string, unknown>).content as string;
     }
   }
   return undefined;
@@ -136,6 +187,17 @@ function awaitingSnippet(awaiting: unknown): string | undefined {
  * Derives the observable session state from the roster row plus its transcript replica.
  * Local evidence can only tell whether the last user message was answered; long cloud-side
  * runs after a reply still appear as idle.
+ *
+ * Guardrails against wrong `Working` states:
+ * - An unanswered user prompt only maps to `working` while the bot's own activity
+ *   (`lastActivityAt` / `updatedAt` / the prompt's timestamp) is recent. Older than
+ *   `UNANSWERED_WORK_WINDOW_MS` it degrades to idle: the reply likely never reached the
+ *   local replica. A prompt with no timestamp evidence at all keeps the legacy `working`
+ *   behavior, since there is nothing to bound it against.
+ * - If the roster's `lastEntry` says the bot replied while the replica still ends with the
+ *   user message, the roster is trusted (protection against replication lag).
+ * - A fresh replica `mtime` only maps to `working` when the caller reports entry growth
+ *   (`entriesGrewSinceLastPoll`); sync/noise rewrites must not flip state.
  */
 export function deriveGrokBotSession(params: {
   bot: GrokBotRosterRow;
@@ -143,9 +205,11 @@ export function deriveGrokBotSession(params: {
   fileMtimeMs: number;
   nowMs: number;
   activityStreamMs?: number;
+  entriesGrewSinceLastPoll?: boolean;
 }): GrokBotSessionDerivation {
   const { bot, entries, fileMtimeMs, nowMs } = params;
   const activityStreamMs = params.activityStreamMs ?? 15_000;
+  const entriesGrew = params.entriesGrewSinceLastPoll !== false;
 
   const prompt = lastUserPrompt(entries);
   const output = lastBotOutput(entries);
@@ -180,14 +244,31 @@ export function deriveGrokBotSession(params: {
     }
   }
 
-  if (lastMeaningful?.kind === 'message' && lastMeaningful.role === 'user') {
-    // The newest user message has no bot reply yet: the bot is working on it.
-    derivation.state = 'working';
+  // Belt and braces: the roster's own last entry beats a lagging replica.
+  const rosterSaysReplied = bot.lastEntry?.kind === 'send-message';
+
+  if (
+    lastMeaningful?.kind === 'message' &&
+    lastMeaningful.role === 'user' &&
+    !rosterSaysReplied
+  ) {
+    // The newest user message has no bot reply in the replica yet. Only believe the bot is
+    // "working on it" while we can show its activity is recent; an old unanswered prompt
+    // usually means the reply never got replicated.
+    const lastActivityMs = Math.max(
+      bot.lastActivityAt ?? 0,
+      bot.updatedAt ?? 0,
+      lastMeaningful.timestampMs ?? 0,
+    );
+    if (lastActivityMs === 0 || nowMs - lastActivityMs <= UNANSWERED_WORK_WINDOW_MS) {
+      derivation.state = 'working';
+    }
     return derivation;
   }
 
-  if (nowMs - fileMtimeMs <= activityStreamMs) {
-    // The client is actively writing the transcript (streaming reply or new activity).
+  if (entriesGrew && nowMs - fileMtimeMs <= activityStreamMs) {
+    // The client is actively growing the transcript (streaming reply or new activity).
+    // Mere touches (sync/unread bookkeeping) are filtered out by the growth requirement.
     derivation.state = 'working';
     return derivation;
   }

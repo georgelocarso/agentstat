@@ -46,7 +46,7 @@ describe('Grok Bot roster and transcript parsing', () => {
   };
 
   it('parses roster rows', () => {
-    const rows = parseRoster(roster);
+    const rows = parseRoster(roster) ?? [];
     expect(rows).toHaveLength(1);
     expect(rows[0].name).toBe('Implementor');
     expect(rows[0].lastEntry?.text).toBe('The rerun has started.');
@@ -131,5 +131,49 @@ describe('deriveGrokBotSession', () => {
     });
     expect(derived.promptSnippet).not.toContain('supersecretvalue123');
     expect(derived.promptSnippet).toContain('[REDACTED]');
+  });
+
+  it('degrades an old unanswered prompt to idle', () => {
+    const derived = deriveGrokBotSession({
+      bot: { ...bot, lastActivityAt: 10_000_000 - 20 * 60 * 1000 },
+      entries: [{ kind: 'message', role: 'user', content: 'stale question, answered elsewhere' }],
+      fileMtimeMs: 0,
+      nowMs: 10_000_000,
+    });
+    expect(derived.state).toBe('idle');
+    expect(derived.promptSnippet).toContain('stale question');
+  });
+
+  it('keeps a young unanswered prompt as working', () => {
+    const derived = deriveGrokBotSession({
+      bot: { ...bot, lastActivityAt: 10_000_000 - 60 * 1000 },
+      entries: [{ kind: 'message', role: 'user', content: 'fresh question' }],
+      fileMtimeMs: 0,
+      nowMs: 10_000_000,
+    });
+    expect(derived.state).toBe('working');
+  });
+
+  it('trusts a roster send-message lastEntry over a lagging trailing user message', () => {
+    const derived = deriveGrokBotSession({
+      bot: { ...bot, lastActivityAt: 10_000_000, lastEntry: { kind: 'send-message', text: 'All done.' } },
+      entries: [{ kind: 'message', role: 'user', content: 'original prompt' }],
+      fileMtimeMs: 0,
+      nowMs: 10_000_000,
+      activityStreamMs: 0,
+    });
+    expect(derived.state).toBe('idle');
+  });
+
+  it('ignores fresh replica touches when entries did not grow', () => {
+    const derived = deriveGrokBotSession({
+      bot,
+      entries: [{ kind: 'send-message', message: { type: 'text', content: 'Working on it' } }],
+      fileMtimeMs: 9_999_000,
+      nowMs: 10_000_000,
+      activityStreamMs: 5000,
+      entriesGrewSinceLastPoll: false,
+    });
+    expect(derived.state).toBe('idle');
   });
 });

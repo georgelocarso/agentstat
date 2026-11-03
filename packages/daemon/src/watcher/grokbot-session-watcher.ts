@@ -37,14 +37,14 @@ export function defaultGrokBotAppDataDir(): string {
 
 interface BotWatch {
   eventKey: string;
-  mtimeMs: number;
+  entryCount: number;
 }
 
 /**
  * Polls the Grok Bot desktop client's persistence slices to surface per-Bot sessions with
  * the last prompt, last reply and observable state. Chat history itself is cloud-side, so
  * state is derived from unanswered user messages, `awaitingUserResponse` and active
- * transcript writes.
+ * transcript writes that actually add entries (mere file touches are ignored).
  */
 export class GrokBotSessionWatcher {
   private persistDir: string;
@@ -53,6 +53,8 @@ export class GrokBotSessionWatcher {
   private activityStreamMs: number;
   private registry: SessionRegistry;
   private watches = new Map<string, BotWatch>();
+  /** Slice keys already warned about once; the warning repeats only after a good parse. */
+  private warnedParseFailures = new Set<string>();
   private timer?: NodeJS.Timeout;
 
   constructor(registry: SessionRegistry, options: GrokBotSessionWatcherOptions = {}) {
@@ -83,8 +85,15 @@ export class GrokBotSessionWatcher {
 
     let roster: GrokBotRosterRow[];
     try {
-      roster = parseRoster(JSON.parse(fs.readFileSync(rosterFile[1], 'utf8')));
+      const parsed = parseRoster(JSON.parse(fs.readFileSync(rosterFile[1], 'utf8')));
+      if (parsed === null) {
+        this.warnParseFailure(rosterFile[0]);
+        return;
+      }
+      this.warnedParseFailures.delete(rosterFile[0]);
+      roster = parsed;
     } catch {
+      this.warnParseFailure(rosterFile[0]);
       return;
     }
 
@@ -102,9 +111,22 @@ export class GrokBotSessionWatcher {
       if (replicaFile) {
         try {
           mtimeMs = fs.statSync(replicaFile[1]).mtimeMs;
-          entries = parseTranscriptReplica(JSON.parse(fs.readFileSync(replicaFile[1], 'utf8')));
         } catch {
-          entries = [];
+          mtimeMs = 0;
+        }
+        try {
+          const parsed = parseTranscriptReplica(JSON.parse(fs.readFileSync(replicaFile[1], 'utf8')));
+          if (parsed === null) {
+            // A failed parse is not an empty transcript: keep the bot's last known
+            // state instead of deriving from nothing.
+            this.warnParseFailure(replicaFile[0]);
+            continue;
+          }
+          this.warnedParseFailures.delete(replicaFile[0]);
+          entries = parsed;
+        } catch {
+          this.warnParseFailure(replicaFile[0]);
+          continue;
         }
       }
 
@@ -114,11 +136,12 @@ export class GrokBotSessionWatcher {
         fileMtimeMs: mtimeMs,
         nowMs,
         activityStreamMs: this.activityStreamMs,
+        entriesGrewSinceLastPoll: existing ? entries.length > existing.entryCount : undefined,
       });
 
-      const eventKey = `${derived.state}|${derived.promptSnippet || ''}|${derived.outputSnippet || ''}`;
-      const shouldEmit = !existing || eventKey !== existing.eventKey || mtimeMs > existing.mtimeMs;
-      this.watches.set(bot.id, { eventKey, mtimeMs });
+      const eventKey = `${derived.state}|${derived.promptSnippet || ''}|${derived.outputSnippet || ''}|${entries.length}`;
+      const shouldEmit = !existing || eventKey !== existing.eventKey;
+      this.watches.set(bot.id, { eventKey, entryCount: entries.length });
       if (!shouldEmit) continue;
 
       const event: AgentEvent = {
@@ -134,6 +157,13 @@ export class GrokBotSessionWatcher {
       };
       this.registry.recordEvent(event);
     }
+  }
+
+  /** Warns once per slice key; retries stay silent until a subsequent parse succeeds. */
+  private warnParseFailure(sliceKey: string): void {
+    if (this.warnedParseFailures.has(sliceKey)) return;
+    this.warnedParseFailures.add(sliceKey);
+    console.warn(`[grokbot] failed to parse slice blob '${sliceKey}'; skipping it until it parses again`);
   }
 
   private listSliceFiles(): Map<string, string> {
