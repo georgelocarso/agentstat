@@ -1,5 +1,7 @@
 import React from 'react';
-import { Activity, Volume2, VolumeX, Bell, Wifi, WifiOff } from 'lucide-react';
+import { Activity, Building2, LayoutGrid, Volume2, VolumeX, Bell, Wifi, WifiOff } from 'lucide-react';
+
+export type HudViewMode = 'cards' | 'office';
 
 interface HeaderProps {
   connected: boolean;
@@ -8,6 +10,8 @@ interface HeaderProps {
   audioEnabled: boolean;
   onToggleAudio: () => void;
   onRequestNotifications: () => void;
+  viewMode: HudViewMode;
+  onChangeViewMode: (mode: HudViewMode) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -17,10 +21,12 @@ export const Header: React.FC<HeaderProps> = ({
   audioEnabled,
   onToggleAudio,
   onRequestNotifications,
+  viewMode,
+  onChangeViewMode,
 }) => {
   return (
-    <header className="border-b border-white/5 bg-black/60 backdrop-blur-2xl sticky top-0 z-30 px-6 py-3.5 transition-all">
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+    <header className="border-b border-white/5 bg-black/60 backdrop-blur-2xl sticky top-0 z-30 px-4 sm:px-6 py-2.5 sm:py-3.5 transition-all">
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-zinc-800 to-zinc-900 border border-white/10 flex items-center justify-center shadow-md shadow-black/40">
             <Activity className="w-4 h-4 text-indigo-400" />
@@ -36,7 +42,41 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          {/* View Mode Switcher: Cards vs Visual Office */}
+          <div
+            role="group"
+            aria-label="Dashboard view"
+            className="inline-flex items-center p-0.5 rounded-xl bg-zinc-900/90 border border-white/10"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('cards')}
+              aria-pressed={viewMode === 'cards'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                viewMode === 'cards'
+                  ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/30'
+                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cards</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('office')}
+              aria-pressed={viewMode === 'office'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                viewMode === 'office'
+                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30'
+                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+              }`}
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Office</span>
+            </button>
+          </div>
+
           {/* Waiting Badge Counter */}
           {waitingCount > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-medium animate-pulse">

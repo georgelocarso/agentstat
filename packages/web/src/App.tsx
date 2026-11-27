@@ -1,12 +1,14 @@
 import { useState, useCallback } from 'react';
 import { useSSE } from './hooks/useSSE';
 import { useNotifications } from './hooks/useNotifications';
-import { Header } from './components/Header';
+import { Header, type HudViewMode } from './components/Header';
 import { SessionGrid } from './components/SessionGrid';
 import { playApprovalChime } from './utils/audio';
 import type { SessionSnapshot } from '@agentstat/shared';
 import { StatusFilterBar, StatusFilterValue } from './components/StatusFilterBar';
 import { SessionDetailModal } from './components/SessionDetailModal';
+import { OfficeView } from './office/OfficeView';
+import { readStorage, writeStorage } from './utils/storage';
 import { KeyRound } from 'lucide-react';
 
 export function App() {
@@ -95,6 +97,14 @@ export function App() {
   const [selectedAgent, setSelectedAgent] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [inspectedSession, setInspectedSession] = useState<SessionSnapshot | null>(null);
+  const [viewMode, setViewMode] = useState<HudViewMode>(() =>
+    readStorage('agentstat_view') === 'office' ? 'office' : 'cards',
+  );
+
+  const handleChangeViewMode = useCallback((mode: HudViewMode) => {
+    setViewMode(mode);
+    writeStorage('agentstat_view', mode);
+  }, []);
 
   // Keyboard shortcut '/' to focus search
   const handleSearchChange = (query: string) => setSearchQuery(query);
@@ -173,18 +183,24 @@ export function App() {
         audioEnabled={audioEnabled}
         onToggleAudio={() => setAudioEnabled((prev) => !prev)}
         onRequestNotifications={requestPermission}
+        viewMode={viewMode}
+        onChangeViewMode={handleChangeViewMode}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
-        {!connected && (
+      {!connected && (
+        <div
+          className={`${
+            viewMode === 'office' ? 'mx-4 mt-3' : 'max-w-7xl w-full mx-auto px-6 pt-6'
+          }`}
+        >
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <p className="font-semibold">Disconnected or Remote Token Needed</p>
               <p className="text-xs text-amber-400/80 mt-0.5">
-                If accessing via LAN/remote network, verify the daemon is running with <code className="bg-amber-950/40 px-1 py-0.5 rounded">--lan</code> and enter your token below.
+                If accessing via LAN/remote network, verify the daemon is running with{' '}
+                <code className="bg-amber-950/40 px-1 py-0.5 rounded">--lan</code> and enter your token below.
               </p>
             </div>
-
             <form onSubmit={handleSaveToken} className="flex items-center gap-2 w-full sm:w-auto">
               <div className="relative flex-1 sm:w-64">
                 <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
@@ -204,54 +220,71 @@ export function App() {
               </button>
             </form>
           </div>
-        )}
+        </div>
+      )}
 
-        <StatusFilterBar
-          selectedStatus={selectedStatus}
-          onSelectStatus={setSelectedStatus}
-          statusCounts={statusCounts}
-          selectedAgent={selectedAgent}
-          onSelectAgent={setSelectedAgent}
-          agentTypes={agentTypes}
-          agentCounts={agentCounts}
-          searchQuery={searchQuery}
-          onSearchChange={handleSearchChange}
-        />
+      {viewMode === 'office' ? (
+        <main className="flex-1 w-full flex flex-col min-h-0">
+          <OfficeView
+            sessions={sessions}
+            token={token || undefined}
+            pinnedSessionIds={pinnedSessionIds}
+            archivedSessionIds={archivedSessionIds}
+            onTogglePinned={togglePinned}
+            onArchiveSessions={archiveSessions}
+          />
+        </main>
+      ) : (
+        <>
+          <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
+            <StatusFilterBar
+              selectedStatus={selectedStatus}
+              onSelectStatus={setSelectedStatus}
+              statusCounts={statusCounts}
+              selectedAgent={selectedAgent}
+              onSelectAgent={setSelectedAgent}
+              agentTypes={agentTypes}
+              agentCounts={agentCounts}
+              searchQuery={searchQuery}
+              onSearchChange={handleSearchChange}
+            />
 
-        <SessionGrid
-          sessions={filteredSessions}
-          pinnedSessionIds={pinnedSessionIds}
-          onTogglePinned={togglePinned}
-          archivedSessionIds={archivedSessionIds}
-          onArchiveSessions={archiveSessions}
-          onUnarchiveSession={unarchiveSession}
-          isArchivedView={selectedStatus === 'stale'}
-          onInspectSession={setInspectedSession}
-          emptyMessage={
-            searchQuery || selectedStatus !== 'all' || selectedAgent !== 'all'
-              ? `No sessions found matching your current filter criteria.`
-              : undefined
-          }
-        />
+            <SessionGrid
+              sessions={filteredSessions}
+              pinnedSessionIds={pinnedSessionIds}
+              onTogglePinned={togglePinned}
+              archivedSessionIds={archivedSessionIds}
+              onArchiveSessions={archiveSessions}
+              onUnarchiveSession={unarchiveSession}
+              isArchivedView={selectedStatus === 'stale'}
+              onInspectSession={setInspectedSession}
+              emptyMessage={
+                searchQuery || selectedStatus !== 'all' || selectedAgent !== 'all'
+                  ? `No sessions found matching your current filter criteria.`
+                  : undefined
+              }
+            />
 
-        <SessionDetailModal
-          session={inspectedSession}
-          onClose={() => setInspectedSession(null)}
-          pinned={inspectedSession ? pinnedSessionIds.has(inspectedSession.sessionId) : false}
-          onTogglePinned={togglePinned}
-          isArchived={inspectedSession ? archivedSessionIds.has(inspectedSession.sessionId) : false}
-          onArchive={(id) => {
-            archiveSessions([id]);
-          }}
-          onUnarchive={(id) => {
-            unarchiveSession(id);
-          }}
-        />
-      </main>
+            <SessionDetailModal
+              session={inspectedSession}
+              onClose={() => setInspectedSession(null)}
+              pinned={inspectedSession ? pinnedSessionIds.has(inspectedSession.sessionId) : false}
+              onTogglePinned={togglePinned}
+              isArchived={inspectedSession ? archivedSessionIds.has(inspectedSession.sessionId) : false}
+              onArchive={(id) => {
+                archiveSessions([id]);
+              }}
+              onUnarchive={(id) => {
+                unarchiveSession(id);
+              }}
+            />
+          </main>
 
-      <footer className="border-t border-slate-800/80 py-4 px-6 text-center text-xs text-slate-500">
-        Agent Status (`agentstat`) &bull; Lightweight AI Agent Companion
-      </footer>
+          <footer className="border-t border-slate-800/80 py-4 px-6 text-center text-xs text-slate-500">
+            Agent Status (`agentstat`) &bull; Lightweight AI Agent Companion
+          </footer>
+        </>
+      )}
     </div>
   );
 }

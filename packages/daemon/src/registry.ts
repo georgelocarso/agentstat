@@ -29,6 +29,7 @@ export class SessionRegistry extends EventEmitter {
       state: event.state,
       project: event.project,
       displayPath: event.displayPath,
+      description: event.description !== undefined ? (event.description || undefined) : existing?.description,
       gitBranch: event.gitBranch || existing?.gitBranch,
       promptSnippet: event.promptSnippet !== undefined ? event.promptSnippet : existing?.promptSnippet,
       outputSnippet: event.outputSnippet !== undefined ? event.outputSnippet : existing?.outputSnippet,

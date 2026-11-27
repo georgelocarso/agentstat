@@ -139,7 +139,7 @@ export class GrokBotSessionWatcher {
         entriesGrewSinceLastPoll: existing ? entries.length > existing.entryCount : undefined,
       });
 
-      const eventKey = `${derived.state}|${derived.promptSnippet || ''}|${derived.outputSnippet || ''}|${entries.length}`;
+      const eventKey = `${derived.state}|${derived.description || ''}|${derived.promptSnippet || ''}|${derived.outputSnippet || ''}|${entries.length}`;
       const shouldEmit = !existing || eventKey !== existing.eventKey;
       this.watches.set(bot.id, { eventKey, entryCount: entries.length });
       if (!shouldEmit) continue;
@@ -151,6 +151,7 @@ export class GrokBotSessionWatcher {
         state: derived.state,
         project: bot.name.slice(0, 80),
         displayPath: '~',
+        description: derived.description ?? '',
         promptSnippet: derived.promptSnippet,
         outputSnippet: derived.outputSnippet,
         timestamp: new Date(nowMs).toISOString(),

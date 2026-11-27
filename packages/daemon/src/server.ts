@@ -3,7 +3,7 @@ import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { AgentEvent, CollectorConfig } from '@agentstat/shared';
+import { buildOfficeSnapshot, type AgentEvent, type CollectorConfig, type OfficeScope } from '@agentstat/shared';
 import { SessionRegistry } from './registry.js';
 import { TokenAuth } from './auth.js';
 
@@ -59,6 +59,13 @@ export function createServer(config: CollectorConfig, registry: SessionRegistry,
       sessions: registry.getAllSessions(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Get Visual Office snapshot (requires auth if remote)
+  app.get('/api/office', auth.middleware(), (req: Request, res: Response) => {
+    const rawScope = req.query.scope;
+    const scope: OfficeScope = rawScope === 'all' ? 'all' : 'grokbot';
+    res.json(buildOfficeSnapshot(registry.getAllSessions(), { scope }));
   });
 
   // Update session metadata (pinned, archived)

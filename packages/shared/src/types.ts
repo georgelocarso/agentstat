@@ -13,6 +13,7 @@ export interface AgentEvent {
   state: SessionState;
   project: string;
   displayPath: string;
+  description?: string;
   gitBranch?: string;
   promptSnippet?: string;
   outputSnippet?: string;
@@ -30,6 +31,7 @@ export interface SessionSnapshot {
   state: SessionState;
   project: string;
   displayPath: string;
+  description?: string;
   gitBranch?: string;
   promptSnippet?: string;
   outputSnippet?: string;

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SessionSnapshot } from '@agentstat/shared';
 import { StateBadge } from './StateBadge';
+import { ApprovalControls } from './ApprovalControls';
 import {
   X,
   Folder,
@@ -37,32 +38,8 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   const [copiedPrompt, setCopiedPrompt] = React.useState(false);
   const [copiedPath, setCopiedPath] = React.useState(false);
   const [copiedOutput, setCopiedOutput] = React.useState(false);
-  const [customAnswer, setCustomAnswer] = React.useState('');
-  const [respondStatus, setRespondStatus] = React.useState<string | null>(null);
 
   if (!session) return null;
-
-  const handleSendAnswer = async (answer: string) => {
-    try {
-      const token = localStorage.getItem('agentstat_token') || '';
-      const res = await fetch(`/api/sessions/${encodeURIComponent(session.sessionId)}/respond`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ answer }),
-      });
-      if (res.ok) {
-        setRespondStatus(`Response "${answer}" sent to session`);
-        setTimeout(() => setRespondStatus(null), 4000);
-      } else {
-        setRespondStatus(`Failed to send response (${res.status})`);
-      }
-    } catch {
-      setRespondStatus('Error sending response');
-    }
-  };
 
   const handleCopyPrompt = () => {
     if (session.promptSnippet) {
@@ -246,58 +223,7 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
               </p>
 
               {/* Interactive Approval / Response form */}
-              {isWaiting && (
-                <div className="mt-4 pt-3 border-t border-amber-500/30">
-                  <div className="text-xs font-semibold text-amber-300 mb-2">
-                    Submit Response or Approval:
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSendAnswer('yes')}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/50 transition-colors"
-                    >
-                      Approve (yes)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSendAnswer('no')}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-600/80 hover:bg-red-600 text-white transition-colors"
-                    >
-                      Reject (no)
-                    </button>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (customAnswer.trim()) {
-                          handleSendAnswer(customAnswer.trim());
-                          setCustomAnswer('');
-                        }
-                      }}
-                      className="flex-1 min-w-[200px] flex items-center gap-2"
-                    >
-                      <input
-                        type="text"
-                        placeholder="Type custom reply / answer..."
-                        value={customAnswer}
-                        onChange={(e) => setCustomAnswer(e.target.value)}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
-                      />
-                      <button
-                        type="submit"
-                        className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-colors"
-                      >
-                        Send
-                      </button>
-                    </form>
-                  </div>
-                  {respondStatus && (
-                    <p className="text-[11px] text-emerald-400 mt-2 font-mono">
-                      ✓ {respondStatus}
-                    </p>
-                  )}
-                </div>
-              )}
+              {isWaiting && <ApprovalControls sessionId={session.sessionId} variant="modal" />}
             </div>
           ) : (
             <div className="p-4 rounded-xl border border-dashed border-slate-800 text-xs text-slate-500 text-center font-mono">

@@ -44,6 +44,7 @@ describe('GrokBotSessionWatcher', () => {
           {
             id: botId,
             name: 'Implementor SuperFastDebuggingAndFixer',
+            description: 'Local debugger with API_KEY=supersecretvalue123',
             lastActivityAt: Date.now(),
             awaitingUserResponse: null,
           },
@@ -68,6 +69,8 @@ describe('GrokBotSessionWatcher', () => {
     expect(session).toBeDefined();
     expect(session?.agentType).toBe('grokbot');
     expect(session?.project).toBe('Implementor SuperFastDebuggingAndFixer');
+    expect(session?.description).toContain('Local debugger');
+    expect(session?.description).not.toContain('supersecretvalue123');
     expect(session?.state).toBe('working');
     expect(session?.promptSnippet).toBe('rerun full workflow automation test against preview');
     expect(session?.outputSnippet).toBe('Previous reply');

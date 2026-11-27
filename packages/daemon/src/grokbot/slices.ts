@@ -47,6 +47,7 @@ export interface GrokBotTranscriptEntry {
 
 export interface GrokBotSessionDerivation {
   state: SessionState;
+  description?: string;
   promptSnippet?: string;
   outputSnippet?: string;
 }
@@ -213,8 +214,10 @@ export function deriveGrokBotSession(params: {
 
   const prompt = lastUserPrompt(entries);
   const output = lastBotOutput(entries);
+  const cleanDescription = bot.description ? scrubSecrets(bot.description.replace(/\s+/g, ' ').trim()).slice(0, 140) : undefined;
   const derivation: GrokBotSessionDerivation = {
     state: 'idle',
+    description: cleanDescription || undefined,
     promptSnippet: prompt ? scrubSecrets(prompt.replace(/\s+/g, ' ').trim()).slice(0, 180) : undefined,
     outputSnippet: output ? scrubSecrets(output.replace(/\s+/g, ' ').trim()).slice(0, 240) : undefined,
   };
